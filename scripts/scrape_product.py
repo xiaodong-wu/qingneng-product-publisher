@@ -235,7 +235,7 @@ def run(args):
             (folder / 'source/product.txt').write_text('\n\n'.join(k + '\n' + v for k, v in product['source_fields'].items()), encoding='utf-8')
             path = folder / 'manifest.json'
             data = {'schema_version': 1, 'skill': SKILL, 'created_at': now(), 'mode': mode,
-                    'history_policy': 1,
+                    'history_policy': 1, 'copy_link_policy': 'no-websites',
                     'target': {'website': SITE, 'facebook_page_id': PAGE_ID, 'facebook_page_url': PAGE_URL},
                     'product': {'id': pid, 'title': product['title'], 'url': product['url']},
                     'selection_status': 'selected', 'selection_ledger': '../../selection-ledger.json',

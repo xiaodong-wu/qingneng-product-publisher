@@ -14,7 +14,7 @@ directory outside the skill/repository. Do not store account history in the publ
    post reserves that product until reconciled; never assume it failed. Dry runs and unsubmitted
    drafts do not count as publications. Product IDs/official URLs determine identity, not titles.
 3. Map every Qingneng Sheet permalink to a local post or inspect its Facebook author and body.
-   For an unmatched product post, save the observed official product URL(s), full copy, and
+   For an unmatched product post, save the verified official product URL(s), full copy, and
    tool/screenshot evidence. Several products in one post all count as published. Resolve a
    verified company/event post without products as `non_product`; never guess this classification
    because a link cannot be opened. If identification remains uncertain, stop before selection.
@@ -54,9 +54,12 @@ strings, retaining blank rows. Do not drop other domains or rows between read ch
 the actual complete raw responses in `raw_readback_file` (relative path).
 
 Each unmatched post resolution has `post_url`, `author_verified: true`, `product_urls` (all
-observed canonical product URLs), `copy` (full actual body), and `evidence_file` (relative
+verified canonical product URLs), `copy` (full actual body), and `evidence_file` (relative
 readback/screenshot path). For verified non-product content use `product_urls: []` and
 `non_product: true`. The same structure can include encountered unreported Facebook posts.
+New social copy omits website links. Use local manifests to map these posts to product IDs.
+For an unmatched post, identify the actual model from its copy/image and verify its canonical
+URL through the official catalog/detail page; save both platform and official-source evidence.
 Never fabricate a product URL from a model name. Keep raw observations and derived mappings
 separate; the JSON validator cannot establish semantic truth or authenticate a screenshot.
 

@@ -7,6 +7,11 @@ New batches also retain `publication-history.json` and `history_policy: 1`. The 
 records eligible counts and skipped published/reserved product IDs. See
 [publication-history.md](publication-history.md) for the input evidence contract.
 
+New batches use `copy_link_policy: "no-websites"`. Unsubmitted older drafts also follow this
+policy before their first submission. Previously frozen batches without this field retain
+their original copy/link contract and hashes for reconciliation or reporting-only recovery.
+Do not edit previously submitted content to retrofit the new policy.
+
 ## keyword-plan.json
 
 `core_keyword`: object with `phrase`, `source_field`, and `quote`.

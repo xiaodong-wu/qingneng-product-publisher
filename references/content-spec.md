@@ -6,13 +6,17 @@ cannot establish a particular model's capabilities.
 
 ## Copy
 
-Write 80–150 English words excluding URL and hashtags, in this order:
+Write 80–150 English words excluding hashtags, in this order:
 
 1. Four emoji-led, product-evidenced feature lines.
 2. A concise benefit paragraph tied to supported applications.
 3. A direct B2B inquiry or evaluation call to action.
-4. The full canonical product URL alone on a line.
-5. Eight to twelve distinct relevant hashtags.
+4. Eight to twelve distinct relevant hashtags.
+
+Do not include website links in the social copy: no homepage/product URLs, bare domains,
+short links, or Markdown links. The CTA should invite an inquiry without directing readers
+to a website. Retain canonical product URLs in local source/review/manifest evidence and the
+completion report; Google Sheet reporting remains unchanged.
 
 Keep this format; improve the writing within it. Start the four feature lines from this product's
 most useful documented distinctions rather than reusing a stock four-sentence pattern. Pick a
@@ -26,7 +30,7 @@ Use the latest five available published texts in `publication-history.json` as a
 check. Vary feature emphasis, sentence construction, benefit reasoning and the CTA's requested
 next step; preserve qualifications, exact model names and the fixed overall format. A CTA can
 invite discussion of a documented configuration or application without promising unverified
-services. Do not recycle a generic paragraph with only the model or URL replaced. Record
+services. Do not recycle a generic paragraph with only the model replaced. Record
 `editorial_review` in `review.json`, including why this angle suits the product and what changed
 from recent copy. The validator blocks >=55% shared five-word sequences with a recent body
 (URLs/hashtags excluded); passing that heuristic does not replace an actual editorial review.
@@ -50,7 +54,8 @@ supported detail, verified application, and integration context. Where an applic
 evidence, use neutral studio compositions/alternate source crops. Keep model, housing, visible
 ports, connectors, and module grouping materially accurate. Do not invent wiring, accessories,
 safety labels, certification marks, or technical image text. Short supported English labels are
-optional. Use a clean industrial style consistent with the live official site.
+optional. Do not add website URLs, domains, or website QR codes to the image. Use a clean
+industrial style consistent with the live official site.
 
 Inspect and record image review. Minor cosmetic differences are acceptable when identity and
 buying decisions are unaffected. Allow two targeted corrections, then one source-preserving

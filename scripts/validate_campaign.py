@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 from PIL import Image
-from common import manifest, read, require, product_url, local, now, write
+from common import manifest, read, require, product_url, local, now, write, check_frozen
 from optimize_image import validate as validate_webp
 from publication_history import copy_overlap, recent_posts
 
@@ -48,7 +48,14 @@ def validate(path, require_transport=True):
     text = (root / 'facebook.txt').read_text(encoding='utf-8').strip()
     require(not re.search(r'[\u3400-\u9fff]', text), 'Facebook copy must be English')
     urls = re.findall(r'https?://\S+', text)
-    require(urls == [product['url']] and product['url'] in text.splitlines(), 'Need exactly one canonical product URL on its own line')
+    require(data.get('copy_link_policy') in {None, 'no-websites'}, 'Unknown copy link policy')
+    legacy_submitted = data.get('copy_link_policy') is None and bool(data['submission_history'])
+    if legacy_submitted:
+        check_frozen(root, data, allow_missing_transport=not require_transport)
+        require(urls == [product['url']] and product['url'] in text.splitlines(), 'Legacy frozen copy requires its canonical product URL')
+    else:
+        website = r'(?i)\b(?:https?://|www\.)\S+|(?<![\w@])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\w-])'
+        require(not re.search(website, text), 'Facebook copy must not contain website links or domains')
     tags = re.findall(r'(?<!\w)#[A-Za-z][A-Za-z0-9_]*', text)
     require(8 <= len(tags) <= 12 and len(set(t.lower() for t in tags)) == len(tags), 'Need 8–12 unique hashtags')
     require(all(t in text.splitlines()[-1] for t in tags), 'Hashtags must be on the last line')
@@ -56,7 +63,7 @@ def validate(path, require_transport=True):
     count = len(words(body))
     require(80 <= count <= 150, f'Facebook body must be 80–150 words; got {count}')
     lines = [s.strip() for s in text.splitlines() if s.strip()]
-    require(len(lines) >= 8, 'Missing feature lines, benefit, CTA, URL or hashtag line')
+    require(len(lines) >= (8 if legacy_submitted else 7), 'Missing feature lines, benefit, CTA or hashtag line')
     emoji = r'^[\U0001F000-\U0001FAFF\u2300-\u27BF]'
     require(all(re.match(emoji, line) for line in lines[:4]), 'First four lines must begin with emojis')
     review = read(root / 'review.json')

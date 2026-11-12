@@ -29,6 +29,7 @@ class WorkflowTests(unittest.TestCase):
         self.url = SITE + '/cp_xqy?pId=16'
         self.post = 'https://www.facebook.com/permalink.php?story_fbid=TEST_ONLY&id=' + PAGE_ID
         self.data = {'schema_version': 1, 'skill': SKILL, 'mode': 'live', 'history_policy': 1,
+                     'copy_link_policy': 'no-websites',
                      'target': {'website': SITE, 'facebook_page_id': PAGE_ID, 'facebook_page_url': PAGE_URL},
                      'product': {'id': '16', 'url': self.url, 'title': 'CDMA universal servo drive'},
                      'selection_status': 'selected', 'disabled_channels': ['website', 'linkedin'],
@@ -49,7 +50,7 @@ class WorkflowTests(unittest.TestCase):
                           '📐 ' + claims[2] + ' for your engineering team to evaluate.',
                           '🖥️ ' + claims[3] + ' when planning your commissioning workflow.', '',
                           'Review the CDMA universal servo drive with your integration team. Compare the documented features against the requirements of your own machine, and confirm the selected configuration before making a procurement decision.', '',
-                          'Contact TSINO DYNATRON to discuss your project and request product information.', '', self.url, '',
+                          'Contact TSINO DYNATRON to discuss your project and request product information.', '',
                           '#ServoDrive #Automation #MotionControl #Engineering #Machinery #Integration #Commissioning #Procurement'])
         (self.root / 'facebook.txt').write_text(text)
         write(self.root / 'review.json', {'product_url': self.url, 'source_reviewed': True,
@@ -112,6 +113,47 @@ class WorkflowTests(unittest.TestCase):
         write(self.path, self.data)
         with self.assertRaisesRegex(ValueError, 'Dry runs'):
             self.record('pending', submission_started=True)
+
+    def test_website_links_rejected_before_first_submission(self):
+        path = self.root / 'facebook.txt'
+        text = path.read_text()
+        for link in [self.url, SITE, 'http://example.com', 'www.example.com',
+                     'en.tsino-dynatron.com', 'bit.ly/product', '[Product](' + self.url + ')']:
+            with self.subTest(link=link):
+                path.write_text(text.replace('\n#ServoDrive', '\n' + link + '\n#ServoDrive'))
+                with self.assertRaisesRegex(ValueError, 'must not contain website links'):
+                    self.record('pending', submission_started=True)
+                self.assertEqual(read(self.path)['submission_history'], [])
+
+    def test_old_unsubmitted_draft_uses_new_link_policy(self):
+        self.data.pop('copy_link_policy')
+        write(self.path, self.data)
+        path = self.root / 'facebook.txt'
+        text = path.read_text()
+        path.write_text(text.replace('\n#ServoDrive', '\n' + self.url + '\n#ServoDrive'))
+        with self.assertRaisesRegex(ValueError, 'must not contain website links'):
+            self.record('pending', submission_started=True)
+        path.write_text(text)
+        self.record('pending', submission_started=True)
+        self.assertEqual(read(self.path)['copy_link_policy'], 'no-websites')
+
+    def test_legacy_frozen_linked_post_can_complete_reporting(self):
+        self.publish()
+        path = self.root / 'facebook.txt'
+        path.write_text(path.read_text().replace('\n#ServoDrive', '\n' + self.url + '\n#ServoDrive'))
+        data = read(self.path)
+        data.pop('copy_link_policy')
+        data['frozen_artifacts'] = batch_hashes(self.root)  # Simulate a pre-policy frozen batch.
+        write(self.path, data)
+        expected = data['reporting']['google_sheet']['expected_values']
+        evidence = self.root / 'evidence/legacy-sheet.json'
+        write(evidence, {'spreadsheet_id': SHEET_ID, 'sheet_url': SHEET_URL, 'sheet_title': '工作表1',
+                        'sheet_id': 0, 'row_number': 2, 'headers': HEADERS, 'values': expected,
+                        'readback_values': expected, 'matched_rows': 1, 'checked_ranges': ['A2:E2'],
+                        'verified_at': now()})
+        self.record('reported', channel='google_sheet', evidence=evidence)
+        (self.root / 'social-upload.jpg').unlink()
+        self.assertEqual(complete(self.path)['status'], 'complete')
 
     def test_wrong_author_blocks_preflight(self):
         p = self.root / 'evidence/facebook-preflight.json'
@@ -314,7 +356,7 @@ class WorkflowTests(unittest.TestCase):
         history_path = self.root / 'publication-history.json'
         history = read(history_path)
         text = (self.root / 'facebook.txt').read_text()
-        history['entries'] = [{'state': 'published', 'post_url': self.post, 'at': now(), 'copy': text.replace(self.url, SITE + '/cp_xqy?pId=20')}]
+        history['entries'] = [{'state': 'published', 'post_url': self.post, 'at': now(), 'copy': text + '\n' + SITE + '/cp_xqy?pId=20'}]
         write(history_path, history)
         review_path = self.root / 'review.json'
         review = read(review_path)
@@ -322,7 +364,7 @@ class WorkflowTests(unittest.TestCase):
         write(review_path, review)
         with self.assertRaisesRegex(ValueError, 'too similar'):
             validate(self.path)
-        self.assertEqual(copy_overlap(text, text.replace(self.url, SITE + '/cp_xqy?pId=20')), 1.0)
+        self.assertEqual(copy_overlap(text, text + '\n' + SITE + '/cp_xqy?pId=20'), 1.0)
         (self.root / 'facebook.txt').write_text(text.replace('🔧', 'Feature:'))
         with self.assertRaisesRegex(ValueError, 'four lines must begin with emojis'):
             validate(self.path)

@@ -22,7 +22,8 @@ ambiguous identity blocks progress. Never substitute a personal profile or anoth
 
 1. Revalidate artifacts, recheck history per [publication-history.md](publication-history.md), and recheck author/target.
 2. Open the page composer, paste exact `facebook.txt`, attach `social-upload.jpg`.
-3. Inspect the rendered preview for complete text, correct image and page author. Check the
+3. Inspect the rendered preview for complete text, correct image and page author. New posts
+   must contain no website links in the copy/image and no website link-preview card. Check the
    actual AI disclosure control and current platform requirements. Leave a genuinely optional
    AI label **off by default**. When disclosure is required, provide it truthfully and enable
    the required setting. Do not disable a mandatory disclosure or remove a platform-applied

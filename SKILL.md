@@ -46,7 +46,8 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    four-panel social image, referencing the inspected hero. Inspect the result; allow two
    targeted corrections and one source-preserving composition fallback. Stop if a material
    product mismatch remains. Save generated outputs in the candidate directory. Preserve the
-   original copy format (four emoji features, benefit paragraph, CTA, URL, hashtags), but choose
+   copy format (four emoji features, benefit paragraph, CTA, hashtags), with no website links
+   in the social copy or image. Keep source URLs in local evidence and the completion report. Choose
    product-specific wording and compare the latest five available published texts. Record the
    editorial review; changing only the model name or a few words is insufficient.
 

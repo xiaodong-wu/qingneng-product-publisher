@@ -81,6 +81,7 @@ def _update(args):
             screenshot(root, rec)
             history.append({'started_at': now(), 'reconciliation': rel})
         else:
+            data['copy_link_policy'] = 'no-websites'
             data['frozen_artifacts'] = batch_hashes(root)
             history.append({'started_at': now()})
     elif args.channel == 'facebook' and args.status == 'pending':
