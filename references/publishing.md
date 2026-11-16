@@ -2,9 +2,23 @@
 
 Target: https://www.facebook.com/profile.php?id=61587766500345
 
-Discover connectors first; use one only if it can verify the target, attach the image, publish,
-and return a verifiable permalink. Otherwise use the supported authenticated Chrome browser tool
-and its actual returned documentation. Do not import legacy runtimes or invent methods.
+## Browser plugin
+
+Use the Codex browser plugin (`unified-computer-use`, exposed through `mcp__cua_repl`) and its
+Chrome browser-extension connection. Reuse the existing authenticated browser session. Discover
+the available browser through the current tool interface, confirm the connection is extension-backed,
+and follow its returned documentation for setup, observations, file uploads and interactions.
+Do not hard-code browser/tab IDs, import legacy runtimes or invent methods.
+
+Use this plugin for Facebook identity/permission checks, history reconciliation, composer input,
+image upload, preview, final submission and published-post/permalink verification. Its documented
+Playwright/locator methods are allowed through the plugin. Do not substitute a Facebook publishing
+connector, Graph API/direct HTTP submission, standalone Playwright/CDP, or OS automation.
+If the extension is unavailable, disconnected, or browser control is disabled, stop and report
+that the user must connect/enable the browser plugin; do not silently switch publishing routes.
+
+Official product research through public read-only endpoints and Google Sheets connector
+reporting keep their existing workflows. This browser requirement does not start a publishing run.
 
 ## Identity
 

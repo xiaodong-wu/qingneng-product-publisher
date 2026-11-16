@@ -7,6 +7,7 @@
 ## 范围
 
 - 仅发布 Facebook；不发布站内文章或 LinkedIn。
+- Facebook 的身份检查、历史核对、编辑、图片上传、提交与发布结果核验，统一通过 Codex 浏览器插件连接已登录的 Chrome 扩展会话完成；插件未连接时停止并提示连接。
 - 保留 `social-auto-upload` 五列表格，站内与 LinkedIn 两列固定填写 `不适用`。
 - 按 Facebook 永久链接去重；表格回写失败不会触发重新发布。
 - 选品前读取本地批次和完整表格记录，核实无法匹配的 Facebook 帖子；排除已发布及提交结果未明的产品。全部发过后停止，不自动重复。
@@ -36,7 +37,7 @@ git clone https://github.com/xiaodong-wu/qingneng-product-publisher.git \
 python3 -m pip install -r requirements.txt
 ```
 
-完整发布还需要 Codex 图片生成能力、可用的 Facebook 发布连接器或已登录 Chrome 会话，以及可访问目标表格的 Google Sheets 连接器。网站产品数据通过公开只读接口获取，不需要站内发布 API 密钥。
+完整发布还需要 Codex 图片生成能力、已连接的 Codex 浏览器插件（`unified-computer-use` / `mcp__cua_repl`）及已登录的 Chrome 扩展会话，以及可访问目标表格的 Google Sheets 连接器。Facebook 不切换为发布 API 或独立浏览器自动化；网站产品数据继续通过公开只读接口获取，不需要站内发布 API 密钥。
 
 ## 使用
 

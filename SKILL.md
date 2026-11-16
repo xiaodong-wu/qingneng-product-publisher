@@ -16,10 +16,12 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
 
 ## Workflow
 
-1. **Preflight before generation.** Discover Facebook publishing connectors; otherwise use
-   the supported authenticated Chrome browser tool and its returned documentation. Follow
-   [publishing.md](references/publishing.md) to verify target page, active author, and create-post
-   permission. One explicit two-step switch to the target page is allowed. Stop for login, MFA,
+1. **Preflight before generation.** Use the Codex browser plugin (`unified-computer-use`,
+   exposed through `mcp__cua_repl`) with its Chrome browser-extension connection and the existing
+   authenticated session for Facebook publishing. Follow the tool's current returned documentation
+   and [publishing.md](references/publishing.md) for setup and target page, active author, and
+   create-post permission checks. Do not fall back to a publishing API or standalone browser automation.
+   One explicit two-step switch to the target page is allowed. Stop for login, MFA,
    CAPTCHA, unclear identity, or permission problems. Check image generation and Google Sheets
    connector availability. No website API key is required. Dry runs may leave Facebook login
    and Sheets access untested, clearly labeled.
@@ -57,7 +59,8 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    `scripts/validate_campaign.py MANIFEST`; fix errors on the same product before posting.
    A successful dry run ends here as `dry-run validated` and never writes the Sheet.
 
-5. **Publish Facebook once.** Recheck history, target identity and exact preview; save preflight
+5. **Publish Facebook once through the browser plugin.** Recheck history, target identity and
+   exact preview; save preflight
    evidence, including the observed AI disclosure setting. Leave optional AI labels off by
    default; fulfill required platform disclosures truthfully. Metadata cleanup or different
    wording cannot guarantee that Facebook will not label content automatically. Run
