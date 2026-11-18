@@ -19,8 +19,9 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
 1. **Preflight before generation.** Use the Codex browser plugin (`unified-computer-use`,
    exposed through `mcp__cua_repl`) with its Chrome browser-extension connection and the existing
    authenticated session for Facebook publishing. Follow the tool's current returned documentation
-   and [publishing.md](references/publishing.md) for setup and target page, active author, and
-   create-post permission checks. Do not fall back to a publishing API or standalone browser automation.
+   and [publishing.md](references/publishing.md) to select the Chrome extension and target tab,
+   recover from loading or stale controls, and match the open composer's author to the target
+   page. Do not fall back to a publishing API or standalone browser automation.
    One explicit two-step switch to the target page is allowed. Stop for login, MFA,
    CAPTCHA, unclear identity, or permission problems. Check image generation and Google Sheets
    connector availability. No website API key is required. Dry runs may leave Facebook login

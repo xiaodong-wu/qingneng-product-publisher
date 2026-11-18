@@ -46,6 +46,16 @@ inspection and any recovery attempts. Review model/series conflicts manually.
 `create_post_available: true`, `verified_at` (ISO timestamp with offset), `visible_page_name`,
 and `screenshot` (relative existing file). Refresh on resume and immediately before submit.
 
+For a new submit attempt, add `browser` with the selected plugin browser's observed `type`
+and `family` (or its displayed `name` when family is unavailable). Also record
+`composer_author` exactly as displayed in the open composer. Compare it with
+`visible_page_name` read on the verified target timeline. Include `active_page_id` as a
+string when exposed by an active-identity control and omit it when unavailable. A conflicting
+ID blocks submission even when the two names match. The submission guard checks for a
+Chrome extension and compares the two names ignoring case and whitespace. An old unsubmitted
+draft or a reconciled retry needs a fresh observation. Already-published batches can still be
+verified or reported with their original evidence.
+
 `ai_disclosure`: `requirement` (`optional`, `required`, or `not_offered`), `enabled` (actual boolean
 state of the creator disclosure control), and nonempty `notes` explaining the observed control
 and applicable requirement. Optional defaults off; required must be on. `not_offered` means

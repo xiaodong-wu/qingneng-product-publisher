@@ -35,7 +35,10 @@ reject redirects outside these hosts.
 
 Inspect hero and browser-rendered source. A fresh direct detail navigation was observed to
 render blank because site code expects a cached dictionary. Visit the homepage first, then
-navigate normally. Never inject storage or patch public site JavaScript. If a product link
+navigate normally. On the selected detail URL, wait for the product heading to match the
+saved product name and for its description or features to render. A category shell or an empty
+heading is still loading. If navigation timed out, inspect the existing tab before reopening
+it or rejecting the product. Never inject storage or patch public site JavaScript. If a product link
 remains broken, reject that candidate; if site-wide, stop the live run and report the problem.
 Public source-extraction tests can still run locally.
 

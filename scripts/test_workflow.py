@@ -67,7 +67,9 @@ class WorkflowTests(unittest.TestCase):
         write(self.root / 'evidence/facebook-preflight.json', {'page_id': PAGE_ID, 'page_url': PAGE_URL,
               'active_identity_verified': True, 'create_post_available': True, 'verified_at': now(),
               'ai_disclosure': {'requirement': 'optional', 'enabled': False, 'notes': 'Observed optional toggle is off; synthetic fixture'},
-              'visible_page_name': 'TEST FIXTURE', 'screenshot': 'evidence/test.png'})
+              'browser': {'type': 'extension', 'family': 'chrome'},
+              'visible_page_name': 'TSINO Dynatron', 'composer_author': 'TSINO DYNATRON\u00a0',
+              'screenshot': 'evidence/test.png'})
         self.sheet_file = Path(self.tmp.name) / 'history/sheet.json'
         write(self.sheet_file.parent / 'readback.json', {'synthetic_fixture': True, 'values': []})
         self.sheet = {'spreadsheet_id': SHEET_ID, 'sheet_title': '工作表1', 'headers': HEADERS,
@@ -160,6 +162,41 @@ class WorkflowTests(unittest.TestCase):
         d = read(p); d['page_id'] = '123'; write(p,d)
         with self.assertRaisesRegex(ValueError, 'target mismatch'):
             self.record('pending', submission_started=True)
+
+    def test_target_timeline_with_another_composer_author_blocks_submission(self):
+        path = self.root / 'evidence/facebook-preflight.json'
+        evidence = read(path)
+        evidence['composer_author'] = 'Another Page'
+        write(path, evidence)
+        with self.assertRaisesRegex(ValueError, 'Composer author'):
+            self.record('pending', submission_started=True)
+        self.assertEqual(read(self.path)['submission_history'], [])
+
+    def test_wrong_browser_surface_or_missing_observations_block_submission(self):
+        path = self.root / 'evidence/facebook-preflight.json'
+        evidence = read(path)
+        for browser in [None, {'type': 'iab', 'name': 'Chrome'},
+                        {'type': 'cdp', 'family': 'chrome'}, {'type': 'extension', 'family': 'edge'}]:
+            with self.subTest(browser=browser):
+                write(path, dict(evidence, browser=browser))
+                with self.assertRaisesRegex(ValueError, 'Chrome extension'):
+                    self.record('pending', submission_started=True)
+                self.assertEqual(read(self.path)['submission_history'], [])
+        write(path, {k: v for k, v in evidence.items() if k != 'composer_author'})
+        with self.assertRaisesRegex(ValueError, 'Composer author'):
+            self.record('pending', submission_started=True)
+        write(path, dict(evidence, browser={'type': 'extension', 'name': 'Google Chrome'}))
+        self.record('pending', submission_started=True)
+
+    def test_matching_names_do_not_override_conflicting_active_page_id(self):
+        path = self.root / 'evidence/facebook-preflight.json'
+        evidence = read(path)
+        write(path, dict(evidence, active_page_id='123'))
+        with self.assertRaisesRegex(ValueError, 'Active Facebook page ID'):
+            self.record('pending', submission_started=True)
+        self.assertEqual(read(self.path)['submission_history'], [])
+        write(path, dict(evidence, active_page_id=PAGE_ID))
+        self.record('pending', submission_started=True)
 
     def test_submission_closes_reselection(self):
         self.record('pending', submission_started=True)

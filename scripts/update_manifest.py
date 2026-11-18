@@ -52,6 +52,23 @@ def check_ai_disclosure(preflight):
         require(disclosure['enabled'] is False, 'Optional AI label must remain off by default')
 
 
+def check_composer_identity(preflight):
+    browser = preflight.get('browser')
+    message = 'Refresh preflight from the selected Chrome extension'
+    require(isinstance(browser, dict) and browser.get('type') == 'extension', message)
+    family = browser.get('family')
+    is_chrome = (str(family).casefold() == 'chrome' if family else
+                 str(browser.get('name')).casefold() in ('chrome', 'google chrome'))
+    require(is_chrome, message)
+    if 'active_page_id' in preflight:
+        require(preflight['active_page_id'] == PAGE_ID, 'Active Facebook page ID does not match target')
+    page = preflight.get('visible_page_name')
+    author = preflight.get('composer_author')
+    require(isinstance(page, str) and bool(page.strip()) and isinstance(author, str)
+            and page.casefold().split() == author.casefold().split(),
+            'Composer author does not match the visible target page')
+
+
 def _update(args):
     path = args.manifest.resolve()
     root, data = path.parent, manifest(path)
@@ -65,6 +82,7 @@ def _update(args):
         preflight = read(root / 'evidence/facebook-preflight.json')
         require(preflight.get('page_id') == PAGE_ID and preflight.get('page_url') == PAGE_URL, 'Preflight target mismatch')
         require(preflight.get('active_identity_verified') is True and preflight.get('create_post_available') is True and bool(preflight.get('visible_page_name')), 'Identity or permission not verified')
+        check_composer_identity(preflight)
         age = (datetime.now(SHANGHAI) - timestamp(preflight['verified_at'])).total_seconds()
         require(0 <= age <= 1800, 'Refresh preflight within 30 minutes before submit')
         screenshot(root, preflight)
