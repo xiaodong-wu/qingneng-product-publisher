@@ -10,11 +10,88 @@ from unittest.mock import patch
 from pathlib import Path
 from PIL import Image
 from common import *
-from scrape_product import discover, ensure_reselectable, safe_url
+from scrape_product import CandidateError, discover, ensure_reselectable, run, safe_url, select_hero
 from update_manifest import update
 from validate_campaign import validate
 from validate_completion import complete
 from publication_history import build, copy_overlap, eligible_pool, load_history, post_key, scan_local
+
+
+class HeroTests(unittest.TestCase):
+    cover = SITE + '/cover.png'
+    slide = SITE + '/slide.png'
+
+    @staticmethod
+    def image(size, fmt='PNG'):
+        output = io.BytesIO()
+        Image.new('RGB', size).save(output, fmt)
+        return output.getvalue()
+
+    def test_qualifying_cover_does_not_request_carousel(self):
+        cover = self.image((300, 600))
+        product = {'hero_url': self.cover}
+        with patch('scrape_product.get', return_value=cover) as fetch:
+            self.assertEqual(select_hero(product, {'detailImages': self.slide}), (cover, (300, 600), 'PNG'))
+        fetch.assert_called_once_with(self.cover)
+        self.assertEqual(product, {'hero_url': self.cover})
+
+    def test_only_cover_size_triggers_fallback(self):
+        for bad in (b'broken', self.image((600, 360), 'GIF')):
+            with self.subTest(length=len(bad)), patch('scrape_product.get', return_value=bad) as fetch:
+                with self.assertRaises(CandidateError):
+                    select_hero({'hero_url': self.cover}, {'detailImages': self.slide})
+                fetch.assert_called_once_with(self.cover)
+
+    def test_gallery_exhaustion_rejects_candidate(self):
+        for gallery in (None, '', self.cover, self.slide):
+            with self.subTest(gallery=gallery), patch('scrape_product.get', return_value=self.image((299, 600))):
+                with self.assertRaisesRegex(CandidateError, 'no suitable detailImages'):
+                    select_hero({'hero_url': self.cover}, {'detailImages': gallery})
+
+    def test_gallery_network_error_still_stops_run(self):
+        with patch('scrape_product.get', side_effect=[self.image((600, 189)), TimeoutError()]):
+            with self.assertRaises(TimeoutError):
+                select_hero({'hero_url': self.cover}, {'detailImages': self.slide + ',' + SITE + '/next.png'})
+
+    def test_truncated_slide_with_usable_header_is_skipped(self):
+        broken = self.image((600, 360), 'JPEG')[:-55]
+        good = self.image((600, 360), 'WEBP')
+        gallery = SITE + '/broken.jpg,' + SITE + '/good.webp'
+        with patch('scrape_product.get', side_effect=[self.image((600, 189)), broken, good]):
+            selected = select_hero({'hero_url': self.cover}, {'detailImages': gallery})
+        self.assertEqual(selected, (good, (600, 360), 'WEBP'))
+
+    def test_first_eligible_slide_is_saved_in_the_same_candidate(self):
+        good = self.image((600, 300), 'JPEG')
+        chosen = 'http://www.tsino-dynatron.com/产品.jpg'
+        gallery = [self.cover, '', 'https://example.org/offsite.png', self.slide, self.slide,
+                   SITE + '/corrupt', SITE + '/unsupported.gif', chosen, SITE + '/unused.png']
+        raw = {'productId': 22, 'productName': 'Fixture motor', 'status': '0',
+               'description': 'Supported fixture text ' * 20, 'coverImage': self.cover,
+               'detailImages': ', '.join(gallery)}
+        responses = {SITE + '/js/common.js': ('API_BASE_URL = "' + API + '"').encode(),
+                     self.cover: self.image((600, 189)), self.slide: self.image((600, 299)),
+                     SITE + '/corrupt': b'broken', SITE + '/unsupported.gif': self.image((600, 360), 'GIF'),
+                     safe_url(chosen): good}
+        catalog = {'products': [{'productId': 22}], 'unique_count': 1}
+        with tempfile.TemporaryDirectory() as tmp, patch('scrape_product.discover', return_value=catalog), \
+             patch('scrape_product.get', side_effect=responses.__getitem__) as fetch, \
+             patch('scrape_product.get_json', side_effect=[{'data': []}, {'data': raw}]):
+            result = run(argparse.Namespace(retry_from=None, product_url=SITE + '/cp_xqy?pId=22',
+                                            mode='dry-run', output_root=Path(tmp)))
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], list(responses))
+            self.assertEqual(result['candidate_count'], 1)
+            folder = Path(result['manifest']).parent
+            self.assertEqual(read(folder / 'source/product-raw.json'), raw)
+            product = read(folder / 'product.json')
+            self.assertEqual(product['product_id'], '22')
+            self.assertEqual(product['cover_url'], self.cover)
+            self.assertEqual(product['cover_dimensions'], [600, 189])
+            self.assertEqual(product['hero_source'], 'detailImages[7]')
+            self.assertEqual(product['hero_url'], safe_url(chosen))
+            self.assertEqual(product['hero_dimensions'], [600, 300])
+            self.assertEqual(product['hero_path'], 'source/hero.jpg')
+            self.assertEqual((folder / product['hero_path']).read_bytes(), good)
 
 
 class WorkflowTests(unittest.TestCase):
@@ -433,7 +510,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(history['sheet_posts_checked'], 0)
 
     def test_scraper_selects_only_unused_products_from_full_catalog(self):
-        from scrape_product import run
         self.historical()
         output = io.BytesIO()
         Image.new('RGB', (400, 400)).save(output, 'PNG')

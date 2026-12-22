@@ -17,6 +17,8 @@ from publication_history import eligible_pool, load_history, product_id, scan_lo
 
 HOSTS = {'en.tsino-dynatron.com', 'enht.tsino-dynatron.com', 'www.tsino-dynatron.com', 'tsino-dynatron.com'}
 MAX_ATTEMPTS = 10
+MIN_HERO_EDGE = 300
+HERO_EXTENSIONS = {'PNG': 'png', 'JPEG': 'jpg', 'WEBP': 'webp'}
 
 
 class CandidateError(ValueError):
@@ -143,6 +145,55 @@ def extract(raw, categories):
             'fetched_at': now(), 'review_required': True}
 
 
+def read_hero(url, *, decode=False):
+    data = get(url)
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(data)) as img:
+            size, fmt = img.size, img.format
+            if decode and fmt in HERO_EXTENSIONS and min(size) >= MIN_HERO_EDGE:
+                img.load()  # JPEG verification alone can miss truncated slides.
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise CandidateError('Unusable hero image') from exc
+    if fmt not in HERO_EXTENSIONS:
+        raise CandidateError('Hero resolution/format unsuitable')
+    return data, size, fmt
+
+
+def select_hero(product, raw):
+    """Keep the cover unless its native short edge is too small."""
+    cover = product['hero_url']
+    data, size, fmt = read_hero(cover)
+    if min(size) >= MIN_HERO_EDGE:
+        return data, size, fmt
+
+    gallery = raw.get('detailImages')
+    require(gallery is None or isinstance(gallery, str), 'Unexpected detailImages schema')
+    seen = {cover}
+    for index, entry in enumerate((gallery or '').split(',')):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            url = safe_url(entry)
+        except ValueError:
+            continue  # Never fetch an invalid or off-site slide.
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            slide, dimensions, slide_format = read_hero(url, decode=True)
+        except CandidateError:
+            continue
+        if min(dimensions) >= MIN_HERO_EDGE:
+            product.update(cover_url=cover, cover_dimensions=list(size),
+                           hero_source=f'detailImages[{index}]', hero_url=url)
+            return slide, dimensions, slide_format
+    raise CandidateError(f'Cover {size[0]}x{size[1]} below {MIN_HERO_EDGE}px short edge '
+                         'and no suitable detailImages slide')
+
+
 def ensure_reselectable(job):
     for path in job.glob('candidates/*/manifest.json'):
         data = manifest(path)
@@ -217,17 +268,8 @@ def run(args):
             require(isinstance(raw, dict) and str(raw.get('productId')) == pid, 'Detail identity/schema mismatch')
             write(folder / 'source/product-raw.json', raw)
             product = extract(raw, categories)
-            hero = get(product['hero_url'])
-            try:
-                with Image.open(io.BytesIO(hero)) as img:
-                    img.verify()
-                with Image.open(io.BytesIO(hero)) as img:
-                    size, fmt = img.size, img.format
-            except (OSError, ValueError) as exc:
-                raise CandidateError('Unusable hero image') from exc
-            if min(size) < 300 or fmt not in {'PNG', 'JPEG', 'WEBP'}:
-                raise CandidateError('Hero resolution/format unsuitable')
-            hero_name = 'source/hero.' + {'PNG': 'png', 'JPEG': 'jpg', 'WEBP': 'webp'}[fmt]
+            hero, size, fmt = select_hero(product, raw)
+            hero_name = 'source/hero.' + HERO_EXTENSIONS[fmt]
             (folder / hero_name).write_bytes(hero)
             product['hero_path'], product['hero_dimensions'] = hero_name, list(size)
             write(folder / 'product.json', product)

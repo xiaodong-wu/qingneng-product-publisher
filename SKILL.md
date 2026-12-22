@@ -36,8 +36,10 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    exclude previously published products and unresolved submissions, then shuffle only unused
    products. If none remain, stop and report catalog exhaustion; never automatically repeat.
    Dry runs can use local history only, clearly marked incomplete. Use the returned
-   manifest and candidate directory. Read saved source text, inspect the hero, and verify the
-   buyer-facing product link in a browser. Reject conflicting or insufficient evidence with
+   manifest and candidate directory. If the cover's short edge is under 300 px, the scraper
+   automatically tries the same product's detail-page carousel. Inspect the selected
+   `hero_path` in `product.json` against the rendered product page, verify the buyer-facing
+   link and read the saved source text. Reject conflicting or insufficient evidence with
    `--retry-from MANIFEST --reason "..."`, up to ten candidates total. Never silently replace a
    targeted product. Network, tool, or permission failures stop the job. Never reselect after
    submission history exists in any candidate.

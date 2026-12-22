@@ -33,6 +33,17 @@ Official image hosts observed: `www.tsino-dynatron.com`, `tsino-dynatron.com`,
 or HTTP links. Upgrade to HTTPS, percent-encode paths without double encoding, verify TLS, and
 reject redirects outside these hosts.
 
+Use `coverImage` first. Only a short edge below 300 px triggers automatic fallback. The
+scraper checks the same detail response's comma-separated `detailImages` in page order,
+skips empty, duplicate, off-site, unreadable and unsuitable images, and takes the first
+PNG, JPEG or WebP with both native dimensions at least 300 px. Network and redirect
+errors still stop the run. If no slide qualifies, the existing candidate rejection rules apply.
+
+On fallback, `product.json` retains `cover_url` and `cover_dimensions`. The zero-based
+`hero_source` (e.g. `detailImages[1]`), `hero_url`, `hero_dimensions` and `hero_path` identify
+the selected original. Check it against the product carousel before image generation.
+The slide uses the same product attempt. Keep the original pixels and never enlarge a small cover.
+
 Inspect hero and browser-rendered source. A fresh direct detail navigation was observed to
 render blank because site code expects a cached dictionary. Visit the homepage first, then
 navigate normally. On the selected detail URL, wait for the product heading to match the
