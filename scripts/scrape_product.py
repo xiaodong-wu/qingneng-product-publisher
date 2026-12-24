@@ -12,8 +12,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, quote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from PIL import Image
-from common import SITE, API, SKILL, PAGE_ID, PAGE_URL, SHEET_ID, SHEET_URL, now, read, write, require, manifest
-from publication_history import eligible_pool, load_history, product_id, scan_local
+from common import SITE, API, SKILL, PAGE_ID, PAGE_URL, SHEET_ID, SHEET_URL, digest, now, read, write, require, manifest
+from publication_history import check_selection, load_history, product_id, scan_local, selection_plan
 
 HOSTS = {'en.tsino-dynatron.com', 'enht.tsino-dynatron.com', 'www.tsino-dynatron.com', 'tsino-dynatron.com'}
 MAX_ATTEMPTS = 10
@@ -211,18 +211,18 @@ def run(args):
         ensure_reselectable(job)
         require(ledger['attempts'][-1].get('manifest') == str(old_path.relative_to(job)), 'Only the current candidate can be rejected')
         require(ledger['attempts'][-1]['status'] == 'selected', 'Candidate already rejected')
+        mode = old['mode']
+        history_path = getattr(args, 'history', None) or job / 'publication-history.json'
+        history = load_history(history_path, job.parent) if mode == 'live' else read(history_path)
+        entries = history['entries'] + scan_local(job.parent)
+        catalog, plan = check_selection(job, old, entries)
         ledger['attempts'][-1].update(status='rejected', reason=args.reason)
         old['selection_status'] = 'rejected'
         write(old_path, old)
-        write(job / 'selection-ledger.json', ledger)
-        catalog, mode = read(job / 'catalog.json'), old['mode']
-        history_path = getattr(args, 'history', None) or job / 'publication-history.json'
-        history = load_history(history_path, job.parent) if mode == 'live' else read(history_path)
         write(job / 'publication-history.json', history)
-        entries = history['entries'] + scan_local(job.parent)
-        eligible, skipped = eligible_pool(catalog, entries)
-        ledger['pool'] = [pid for pid in ledger['pool'] if pid in eligible]
-        ledger['history_skipped'] = skipped
+        ledger['pool'] = [pid for pid in ledger['pool'] if pid in plan['pool']]
+        ledger['history_skipped'] = plan['history_skipped']
+        ledger.update(cycle=plan['cycle'], catalog_sha256=digest(job / 'catalog.json'))
         write(job / 'selection-ledger.json', ledger)
     else:
         args.output_root.mkdir(parents=True, exist_ok=True)
@@ -241,12 +241,12 @@ def run(args):
         write(job / 'publication-history.json', history)
         (job / 'site-common.js').write_text(common_js)
         selected = product_id(args.product_url) if args.product_url else None
-        pool, skipped = eligible_pool(catalog, entries, selected)
+        plan = selection_plan(catalog, entries, selected)
         if not selected:
-            random.SystemRandom().shuffle(pool)
-        ledger = {'created_at': now(), 'targeted': bool(args.product_url), 'max_candidates': MAX_ATTEMPTS,
-                  'history_checked_at': history['checked_at'], 'history_skipped': skipped,
-                  'eligible_count': len(pool), 'pool': pool, 'attempts': []}
+            random.SystemRandom().shuffle(plan['pool'])
+        ledger = {**plan, 'created_at': now(), 'targeted': bool(selected), 'max_candidates': MAX_ATTEMPTS,
+                  'history_checked_at': history['checked_at'], 'catalog_sha256': digest(job / 'catalog.json'),
+                  'eligible_count': len(plan['pool']), 'attempts': []}
         write(job / 'selection-ledger.json', ledger)
         mode = args.mode
     categories = get_json(API + '/api/product/category/list')['data']
@@ -277,7 +277,7 @@ def run(args):
             (folder / 'source/product.txt').write_text('\n\n'.join(k + '\n' + v for k, v in product['source_fields'].items()), encoding='utf-8')
             path = folder / 'manifest.json'
             data = {'schema_version': 1, 'skill': SKILL, 'created_at': now(), 'mode': mode,
-                    'history_policy': 1, 'copy_link_policy': 'no-websites',
+                    'history_policy': 1, 'cycle': ledger['cycle'], 'copy_link_policy': 'no-websites',
                     'target': {'website': SITE, 'facebook_page_id': PAGE_ID, 'facebook_page_url': PAGE_URL},
                     'product': {'id': pid, 'title': product['title'], 'url': product['url']},
                     'selection_status': 'selected', 'selection_ledger': '../../selection-ledger.json',
@@ -291,6 +291,7 @@ def run(args):
             write(job / 'selection-ledger.json', ledger)
             return {'status': 'source_ready', 'manifest': str(path), 'candidate_count': len(ledger['attempts']),
                     'catalog_count': catalog['unique_count'], 'eligible_count': ledger['eligible_count'],
+                    'cycle': ledger['cycle'], 'rollover': ledger.get('rollover', False),
                     'history_skipped': ledger['history_skipped'], 'title': product['title']}
         except CandidateError as exc:
             attempt.update(status='rejected', reason=str(exc))

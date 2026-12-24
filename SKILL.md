@@ -1,6 +1,6 @@
 ---
 name: qingneng-product-publisher
-description: 为清能 TSINO DYNATRON 核对历史记录后从 en.tsino-dynatron.com 优先选择未发布产品，生成英文 B2B Facebook 图文，发布至页面 61587766500345，核验后回写 social-auto-upload。适用于清能社媒推广、发布预演和恢复指定批次；不包含站内或 LinkedIn 发布。
+description: 为清能 TSINO DYNATRON 核对历史记录后从 en.tsino-dynatron.com 按轮次选品，全部发完后自动换轮。生成英文 B2B Facebook 图文，发布至页面 61587766500345，核验后回写 social-auto-upload。适用于清能社媒推广、发布预演和恢复指定批次；不包含站内或 LinkedIn 发布。
 ---
 
 # 清能社媒自动发布
@@ -33,8 +33,10 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    history snapshot with `scripts/publication_history.py`. Never treat missing access, failed
    reads, or unmapped posts as empty history. Run `scripts/scrape_product.py --mode live
    --history HISTORY_JSON`; pass `--product-url` when supplied. Collect the whole public catalog,
-   exclude previously published products and unresolved submissions, then shuffle only unused
-   products. If none remain, stop and report catalog exhaustion; never automatically repeat.
+   then shuffle products still unpublished in the current cycle. When every active product
+   has a verified Facebook post in this cycle, automatically start the next cycle. Keep all
+   history and unresolved reservations. Never advance on failed attempts or an empty retry
+   pool. Each invocation still publishes at most one post.
    Dry runs can use local history only, clearly marked incomplete. Use the returned
    manifest and candidate directory. If the cover's short edge is under 300 px, the scraper
    automatically tries the same product's detail-page carousel. Inspect the selected
@@ -69,8 +71,9 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    wording cannot guarantee that Facebook will not label content automatically. Run
    `scripts/update_manifest.py MANIFEST --channel facebook --status pending
    --submission-started --history HISTORY_JSON` immediately before final submit. The history
-   must be checked within 30 minutes. This rechecks local reservations, validates and freezes the batch
-   and permanently closes reselection. Upload only `social-upload.jpg`. Verify published
+   must be checked within 30 minutes. This rechecks the cycle and local reservations against
+   the full saved catalog, validates and freezes the batch and permanently closes reselection.
+   Upload only `social-upload.jpg`. Verify published
    author, text, image, and permalink; record `published` with evidence. An uncertain result
    requires reconciliation before at most one retry; never assume a timeout means failure.
 
@@ -82,12 +85,13 @@ Creating, editing, explaining, or merely mentioning this skill does not start a 
    the post and never permits reposting. After completion, delete only `social-upload.jpg`.
 
 Return a compact Chinese checklist: product name/link, Facebook status/permalink, Google Sheet
-status/link/row, catalog/eligible/candidate counts, history skips and rejection reasons, and local evidence path. Mark website
-and LinkedIn `不适用`. Never describe partial or dry runs as live completion.
+status/link/row, cycle number and any rollover, catalog/eligible/candidate counts, history skips,
+rejection reasons, and local evidence path. Mark website and LinkedIn `不适用`. Never describe
+partial or dry runs as live completion.
 
 ## Resume and isolation
 
-New invocations create independent runs and recheck history; prior products are excluded.
+New invocations create independent runs and recheck the current cycle against all history.
 Do not bypass this with a different output directory, dry-run history, or a new manifest.
 Keep the same workspace's `campaign-runs` as the history root. Resume only when the user
 identifies a run, requests the latest incomplete run, or asks to fix and retry the just-reported

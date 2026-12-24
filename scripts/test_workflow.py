@@ -14,7 +14,7 @@ from scrape_product import CandidateError, discover, ensure_reselectable, run, s
 from update_manifest import update
 from validate_campaign import validate
 from validate_completion import complete
-from publication_history import build, copy_overlap, eligible_pool, load_history, post_key, scan_local
+from publication_history import build, copy_overlap, eligible_pool, load_history, post_key, scan_local, selection_plan
 
 
 class HeroTests(unittest.TestCase):
@@ -393,13 +393,135 @@ class WorkflowTests(unittest.TestCase):
         self.historical('pending', submitted=False)
         self.assertEqual(scan_local(self.runs), [])
 
-    def test_history_blocks_exhausted_pool_and_targeted_repeat(self):
+    def test_exhaustion_reopens_all_products_but_partial_round_blocks_repeat(self):
         self.historical()
         entries = scan_local(self.runs)
-        with self.assertRaisesRegex(ValueError, 'No unpublished'):
-            eligible_pool({'products': [{'productId': 16}]}, entries)
+        single = {'products': [{'productId': 16}]}
+        self.assertEqual(selection_plan(single, entries),
+                         {'cycle': 2, 'rollover': True, 'pool': ['16'], 'history_skipped': []})
+        self.assertEqual(eligible_pool(single, entries, '16'), (['16'], []))
         with self.assertRaisesRegex(ValueError, 'already published'):
             eligible_pool({'products': [{'productId': 16}, {'productId': 20}]}, entries, '16')
+
+    def test_duplicates_and_reservations_cannot_finish_a_round(self):
+        catalog = {'products': [{'productId': 16}, {'productId': 20}]}
+        self.historical()
+        rows = scan_local(self.runs) * 5
+        self.assertEqual(selection_plan(catalog, rows)['pool'], ['20'])
+        rows.append({'state': 'submitted_unresolved', 'product_id': '20'})
+        with self.assertRaisesRegex(ValueError, 'reconcile unresolved'):
+            selection_plan(catalog, rows)
+        rows.append(dict(rows[0], product_id='20'))
+        with self.assertRaisesRegex(ValueError, 'reconcile unresolved'):
+            selection_plan(catalog, rows)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            selection_plan(dict(catalog, complete=False), rows)
+
+    def pin_cycle(self, number, ids=(16, 20)):
+        write(self.path, dict(self.data, cycle=number))
+        catalog = self.job / 'catalog.json'
+        write(catalog, {'products': [{'productId': pid} for pid in ids],
+                        'complete': True, 'active_count': len(ids)})
+        write(self.job / 'selection-ledger.json', {'cycle': number, 'catalog_sha256': digest(catalog),
+              'targeted': False, 'pool': [str(pid) for pid in ids],
+              'attempts': [{'manifest': str(self.path.relative_to(self.job)), 'status': 'selected'}]})
+        return read(catalog)
+
+    def test_round_boundary_is_frozen_and_sheet_only_posts_advance_next_round(self):
+        self.historical()
+        # Same legacy story mapping repeated in different sources.
+        prior = scan_local(self.runs)[0]
+        old_sheet_post = dict(prior, product_id='20', product_url=SITE + '/cp_xqy?pId=20',
+                              post_url=self.post.replace('TEST_ONLY', 'OLD'))
+        old_sheet_post.pop('manifest')
+        evidence = self.root / 'publication-history.json'
+        snapshot = read(evidence)
+        snapshot['entries'] = [old_sheet_post, prior, prior]
+        refreshed = self.root / 'refreshed.json'
+        write(refreshed, snapshot)
+        catalog = self.pin_cycle(2)
+        self.post = self.post.replace('TEST_ONLY', 'NEW')
+        self.record('pending', submission_started=True, history=refreshed)
+        history = scan_local(self.runs) + snapshot['entries']
+        self.assertEqual(selection_plan(catalog, history)['pool'], ['20'])
+        with self.assertRaisesRegex(ValueError, 'submission unresolved'):
+            selection_plan(catalog, history, '16')
+        proof = self.root / 'evidence/submission-history.json'
+        self.assertEqual(read(proof)['selection_cycle'], {'number': 2, 'prior_post_keys': ['OLD', 'TEST_ONLY']})
+        p = self.root / 'evidence/published.json'
+        write(p, {'page_id': PAGE_ID, 'post_url': self.post, 'author_verified': True,
+                  'text_verified': True, 'image_verified': True, 'published_state_verified': True,
+                  'verified_at': now(), 'public_access': 'login_required', 'screenshot': 'evidence/test.png'})
+        published = read(p)
+        alias = 'https://www.facebook.com/' + PAGE_ID + '/posts/OLD'
+        write(p, dict(published, post_url=alias))
+        with self.assertRaisesRegex(ValueError, 'permalink already used'):
+            self.record('published', url=alias, evidence=p)
+        write(p, published)
+        self.record('published', url=self.post, evidence=p)
+        self.record('failed', channel='google_sheet', error='Offline fixture')
+        entries = scan_local(self.runs) + snapshot['entries']
+        self.assertEqual(selection_plan(catalog, entries * 2)['pool'], ['20'])
+        self.assertEqual(selection_plan(catalog, entries)['cycle'], 2)
+        with self.assertRaisesRegex(ValueError, 'already published'):
+            selection_plan(catalog, entries, '16')
+        entries.append(dict(old_sheet_post, post_url=self.post.replace('NEW', 'MANUAL')))
+        self.assertEqual(selection_plan(catalog, entries)['cycle'], 3)
+        self.assertEqual(selection_plan(catalog, entries)['pool'], ['16', '20'])
+        expanded = {'products': catalog['products'] + [{'productId': 30}]}
+        self.assertEqual(selection_plan(expanded, entries)['pool'], ['30'])
+        write(proof, {})
+        with self.assertRaisesRegex(ValueError, 'cycle evidence'):
+            scan_local(self.runs)
+
+    def test_last_slot_taken_by_another_run_blocks_stale_submission_and_retry(self):
+        self.pin_cycle(1, (16,))
+        self.historical()
+        with self.assertRaisesRegex(ValueError, 'cycle changed'):
+            self.record('pending', submission_started=True)
+        args = argparse.Namespace(retry_from=self.path, product_url=None, reason='offline test',
+                                  history=self.root / 'publication-history.json')
+        with self.assertRaisesRegex(ValueError, 'cycle changed'):
+            run(args)
+        self.assertEqual(read(self.path)['selection_status'], 'selected')
+        self.assertEqual(read(self.path)['submission_history'], [])
+
+    def test_submit_guard_uses_full_catalog_and_rejects_catalog_replacement(self):
+        self.pin_cycle(1)
+        self.historical()
+        with self.assertRaisesRegex(ValueError, 'already published'):
+            self.record('pending', submission_started=True)
+        write(self.job / 'catalog.json', {'products': [{'productId': 16}]})
+        with self.assertRaisesRegex(ValueError, 'catalog changed'):
+            self.record('pending', submission_started=True)
+
+    def test_fresh_scrape_and_reselection_keep_one_round_without_consuming_it(self):
+        prior = self.historical()
+        other = read(prior)
+        other['product'].update(id='20', url=SITE + '/cp_xqy?pId=20')
+        other['channels']['facebook']['url'] = self.post.replace('TEST_ONLY', 'OTHER')
+        write(self.runs / 'other/candidates/01-20/manifest.json', other)
+        catalog = {'products': [{'productId': 16}, {'productId': 20}], 'unique_count': 2}
+        args = argparse.Namespace(retry_from=None, product_url=None, mode='live', output_root=self.runs,
+                                  history=self.root / 'publication-history.json')
+        def api(url):
+            if url.endswith('/category/list'):
+                return {'data': []}
+            return {'data': {'productId': int(url.split('=')[-1]), 'productName': 'Fixture drive',
+                             'status': '0', 'description': 'Supported fixture text ' * 20,
+                             'coverImage': SITE + '/test.png'}}
+        with patch('scrape_product.discover', return_value=catalog), \
+             patch('scrape_product.get', side_effect=[('API_BASE_URL = "' + API + '"').encode(),
+                   HeroTests.image((400, 400)), HeroTests.image((400, 400))]), \
+             patch('scrape_product.get_json', side_effect=api):
+            first = run(args)
+            self.assertTrue(first['rollover'])
+            self.assertEqual(first['eligible_count'], 2)
+            args.retry_from, args.reason = Path(first['manifest']), 'offline test'
+            second = run(args)
+        self.assertEqual((first['cycle'], second['cycle'], second['candidate_count']), (2, 2, 2))
+        self.assertNotEqual(read(first['manifest'])['product']['id'], read(second['manifest'])['product']['id'])
+        self.assertEqual(selection_plan(catalog, scan_local(self.runs))['pool'], ['16', '20'])
 
     def test_sheet_only_post_must_be_resolved_before_selection(self):
         self.sheet['last_row'] = 2
@@ -525,6 +647,10 @@ class WorkflowTests(unittest.TestCase):
             result = run(args)
         selected = read(result['manifest'])
         self.assertEqual(selected['product']['id'], '20')
+        self.assertEqual(result['cycle'], 1)
+        self.assertFalse(result['rollover'])
+        self.assertEqual(selected['cycle'], 1)
+        self.assertEqual(read(Path(result['manifest']).parents[2] / 'selection-ledger.json')['cycle'], 1)
         self.assertEqual(result['eligible_count'], 1)
         self.assertEqual(result['history_skipped'], [{'product_id': '16', 'reason': 'published'}])
 

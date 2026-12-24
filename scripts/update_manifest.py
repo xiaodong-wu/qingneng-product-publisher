@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from common import *
 from validate_campaign import validate
-from publication_history import eligible_pool, load_history, scan_local
+from publication_history import check_selection, load_history, post_key, scan_local, submission_cycle
 
 
 def evidence_path(root, value):
@@ -32,8 +32,18 @@ def update(args):
             # Serialize the final local check + reservation; two fresh runs cannot submit one product.
             with (runs_root / '.submission.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                entries = history['entries'] + scan_local(runs_root, exclude=args.manifest)
-                eligible_pool({'products': [{'productId': data['product']['id']}]}, entries, data['product']['id'])
+                path = args.manifest.resolve()
+                data = manifest(path)
+                require(not data['submission_history'], 'Submission already started; reconcile before retry')
+                entries = history['entries'] + scan_local(runs_root, exclude=path)
+                pid = data['product']['id']
+                if 'cycle' in data:
+                    _, plan = check_selection(path.parents[2], data, entries, pid)
+                    history['selection_cycle'] = submission_cycle(plan, entries)
+                else:
+                    # A legacy draft has no pinned round. It cannot authorize a repeat.
+                    require(not any(e['product_id'] == pid or e.get('cycle', 1) > 1 for e in entries),
+                            'Legacy target already published or submission unresolved; select a fresh batch')
                 # Keep the drafting snapshot stable for its editorial review; freeze the fresh check separately.
                 proof = args.manifest.parent / 'evidence/submission-history.json'
                 write(proof, history)
@@ -109,6 +119,12 @@ def _update(args):
         check_frozen(root, data)
         rel, evidence = evidence_path(root, args.evidence)
         published_evidence(root, evidence, args.url)
+        if 'cycle' in data:
+            proof = read(root / 'evidence/submission-history.json')
+            key = post_key(args.url)
+            require(key not in proof['selection_cycle'].get('prior_post_keys', [])
+                    and not any(e['state'] == 'published' and post_key(e['post_url']) == key
+                                for e in proof['entries']), 'Facebook permalink already used by another publication')
         channel.update(url=args.url, evidence=rel, verified_at=evidence['verified_at'])
         published_at = timestamp(evidence.get('published_at', evidence['verified_at']))
         values = ['en.tsino-dynatron.com', published_at.astimezone(SHANGHAI).strftime('%Y-%m-%d %H:%M:%S'), '不适用', args.url, '不适用']

@@ -3,8 +3,10 @@
 The scraper creates `catalog.json`, `selection-ledger.json`, and
 `candidates/NN-ID/manifest.json`. Use the returned candidate directory; artifact paths are
 relative to it. Do not hand-edit submission history. All observations must be real, not defaults.
-New batches also retain `publication-history.json` and `history_policy: 1`. The history ledger
-records eligible counts and skipped published/reserved product IDs. See
+New batches retain `publication-history.json`, `history_policy: 1` and a one-based `cycle` in
+the manifest. The ledger records `cycle`, `rollover`, `catalog_sha256`, eligible counts and
+skipped IDs. Frozen `evidence/submission-history.json` records `selection_cycle.number` and,
+on the first reservation after rollover, `selection_cycle.prior_post_keys`. See
 [publication-history.md](publication-history.md) for the input evidence contract.
 
 New batches use `copy_link_policy: "no-websites"`. Unsubmitted older drafts also follow this

@@ -23,10 +23,26 @@ directory outside the skill/repository. Do not store account history in the publ
 4. Build a history snapshot. The script checks coverage, target IDs, source evidence hashes and
    post mappings. It normalizes story/permalink/posts URLs with the same Facebook story ID;
    different opaque IDs require actual platform evidence, not an assumed alias.
-5. Scrape the **whole** current catalog, exclude published/reserved IDs, then randomly shuffle
-   only eligible products. Keep skipped IDs/reasons and candidate attempts in the ledger. Up to
-   ten evidence rejections can try other unused products; never fall back to a published product.
-   If all products are covered, report this and stop. A targeted URL also cannot silently repost.
+5. Scrape the **whole** current catalog. Apply the cycle rules below before shuffling or
+   checking a requested product URL. Keep skipped IDs, reasons and attempts in the ledger.
+
+## Publication cycles
+
+- Count distinct active product IDs with verified Facebook posts. Legacy records form cycle 1.
+  Multiple posts about one product count once per cycle. One verified post covering multiple
+  products counts for each mapped ID. Include newly listed products and ignore inactive ones.
+- Once every active ID has a verified publication in this cycle and no active submission is
+  unresolved, the next selection automatically opens the next numbered cycle. Shuffle the full
+  active pool again. Each invocation still prepares and publishes at most one product.
+- Unresolved submissions remain reserved across runs. If only reserved products remain, stop
+  and reconcile. Drafts, dry runs, failed checks and rejected candidates never fill a slot.
+  Exhausting the ten attempts or the remaining retry pool stops that job without a rollover.
+- The first submission in a new cycle freezes the prior Facebook story IDs with the history.
+  Subsequent runs ignore those IDs for cycle coverage, including Sheet aliases. Preserve all
+  history for recent-copy comparisons and permanent link deduplication. Never reset files,
+  reuse an old post as proof, or bypass the cycle by targeting a URL.
+- Recheck the saved full catalog and pinned cycle before reselection or first submission.
+  A stale candidate cannot cross a cycle boundary. Use a fresh job on the next invocation.
 
 ## Sheet history evidence
 
@@ -73,9 +89,10 @@ python3 scripts/scrape_product.py --mode live --output-root WORKSPACE/campaign-r
 History must be no older than two hours when selecting. Immediately before the first submit,
 refresh the Sheet read/mappings and rebuild if needed; `update_manifest.py --history ...`
 requires evidence within 30 minutes and rescans local runs under a short filesystem lock before
-recording the submission reservation. Another run using the same product then stops. If refresh
-fails, keep prepared assets and stop before submit. The script does not itself read Facebook or
-Google; all live checks still require the authenticated tools.
+recording the submission reservation. This blocks a competing submission for the same
+product in the same cycle. If refresh fails, keep prepared assets and stop before submit.
+The script does not itself read Facebook or Google. All live checks still require the
+authenticated tools.
 
 The candidate's `publication-history.json` preserves the selection/editorial snapshot; the
 fresh submission snapshot is stored separately in `evidence/submission-history.json` and frozen.

@@ -47,6 +47,18 @@ def scan_local(runs_root, exclude=None):
                  'state': 'published' if fb['status'] == 'published' else 'submitted_unresolved',
                  'manifest': str(path.resolve()), 'post_url': fb.get('url'),
                  'at': fb.get('verified_at', data.get('created_at', ''))}
+        if 'cycle' in data:
+            # Only a real submission can establish a new round. Its boundary is frozen
+            # with the fresh history, independent of Sheet row order and date formats.
+            name = 'evidence/submission-history.json'
+            proof = path.parent / name
+            require(proof.is_file() and digest(proof) == data['frozen_artifacts'].get(name),
+                    'Missing or changed cycle evidence: ' + str(path))
+            cycle = read(proof)['selection_cycle']
+            require(cycle['number'] == data['cycle'], 'Submitted cycle changed: ' + str(path))
+            entry['cycle'] = cycle['number']
+            if 'prior_post_keys' in cycle:
+                entry['prior_post_keys'] = cycle['prior_post_keys']
         if entry['state'] == 'published':
             post_key(entry['post_url'])
             copy_path = path.parent / 'facebook.txt'
@@ -152,23 +164,80 @@ def load_history(path, runs_root=None, max_age=7200):
     return history
 
 
-def eligible_pool(catalog, entries, target=None):
-    blocked = {}
+def selection_plan(catalog, entries, target=None):
+    """Use the entire active catalog, even when checking just one requested ID."""
+    ids = [str(int(p['productId'])) for p in catalog['products']]
+    require(ids and len(ids) == len(set(ids)) and catalog.get('complete', True)
+            and catalog.get('active_count', len(ids)) == len(ids), 'Empty or incomplete active catalog')
+    numbers = [e.get('cycle', 1) for e in entries]
+    require(all(type(n) is int and n >= 1 for n in numbers), 'Invalid publication cycle')
+    number = max(numbers, default=1)
+    # The first reservation of a round records all prior story IDs. This keeps
+    # repeated legacy posts and multi-product Sheet mappings in their original round.
+    boundaries = {frozenset(e['prior_post_keys']) for e in entries
+                  if e.get('cycle') == number and 'prior_post_keys' in e}
+    require(len(boundaries) == (1 if number > 1 else 0), 'Missing or conflicting cycle boundary')
+    prior = next(iter(boundaries), frozenset())
+    reserved, published = set(), set()
     for item in entries:
-        blocked.setdefault(item['product_id'], set()).add(item['state'])
+        pid = item['product_id']
+        if item['state'] == 'submitted_unresolved':
+            reserved.add(pid)
+        elif item['state'] == 'published':
+            if number == 1 or post_key(item['post_url']) not in prior:
+                published.add(pid)
+        else:
+            raise ValueError('Unknown publication history state')
+
+    rollover = published.issuperset(ids) and reserved.isdisjoint(ids)
+    if rollover:
+        number += 1
+        published.clear()
     pool, skipped = [], []
-    for product in catalog['products']:
-        pid = str(int(product['productId']))
-        if pid in blocked:
-            skipped.append({'product_id': pid, 'reason': ', '.join(sorted(blocked[pid]))})
+    for pid in ids:
+        reasons = []
+        if pid in published:
+            reasons.append('published')
+        if pid in reserved:
+            reasons.append('submitted_unresolved')
+        if reasons:
+            skipped.append({'product_id': pid, 'reason': ', '.join(reasons)})
         else:
             pool.append(pid)
     if target:
-        require(target not in blocked, 'Target already published or submission unresolved; do not repost')
-        require(target in pool, 'Target product is absent from active public catalog')
+        require(target in ids, 'Target product is absent from active public catalog')
+        require(target in pool, 'Target already published or submission unresolved in this cycle')
         pool = [target]
-    require(bool(pool), 'No unpublished eligible products remain; stop without automatic repeats')
-    return pool, skipped
+    require(pool, 'No available products in this cycle; reconcile unresolved submissions before rollover')
+    return {'cycle': number, 'rollover': rollover, 'pool': pool, 'history_skipped': skipped}
+
+
+def eligible_pool(catalog, entries, target=None):
+    plan = selection_plan(catalog, entries, target)
+    return plan['pool'], plan['history_skipped']
+
+
+def check_selection(job, data, entries, target=None):
+    """Recheck a candidate against the same full catalog and cycle, under lock at submit."""
+    ledger = read(job / 'selection-ledger.json')
+    catalog = job / 'catalog.json'
+    if 'cycle' in data or 'cycle' in ledger:
+        require(data.get('cycle') == ledger.get('cycle') and digest(catalog) == ledger.get('catalog_sha256'),
+                'Selection cycle or catalog changed')
+    snapshot = read(catalog)
+    plan = selection_plan(snapshot, entries, target)
+    require(plan['cycle'] == data.get('cycle', 1), 'Publication cycle changed; start a fresh selection')
+    return snapshot, plan
+
+
+def submission_cycle(plan, entries):
+    cycle = {'number': plan['cycle']}
+    if plan['rollover']:
+        keys = {post_key(e['post_url']) for e in entries if e['state'] == 'published'}
+        for entry in entries:
+            keys.update(entry.get('prior_post_keys', []))
+        cycle['prior_post_keys'] = sorted(keys)
+    return cycle
 
 
 def recent_posts(history, limit=5):
@@ -203,7 +272,7 @@ if __name__ == '__main__':
         result = build(args.runs_root, args.sheet_evidence)
         write(args.output, result)
         print(json.dumps({'status': 'history_ready', 'output': str(args.output.resolve()),
-                          'excluded_product_ids': sorted({e['product_id'] for e in result['entries']}),
+                          'historical_product_ids': sorted({e['product_id'] for e in result['entries']}),
                           'sheet_posts_checked': result['sheet_posts_checked']}, ensure_ascii=False))
     except Exception as exc:
         print('error: ' + str(exc), file=sys.stderr)

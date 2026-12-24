@@ -29,5 +29,5 @@ Never manufacture evidence from intended values without actual external reads.
 Before selection, reuse this Sheet as publication history following
 [publication-history.md](publication-history.md). The five reporting columns stay unchanged:
 product identity comes from the local manifest or verified Facebook body, not an extra column.
-Product-level exclusion prevents new duplicate campaigns; permalink deduplication here prevents
-duplicate reporting of an existing post. Both checks are required.
+Product IDs are unique within a cycle. Facebook permalink deduplication spans every cycle.
+Keep the cycle number in local records only. A reporting retry always uses the original post.
